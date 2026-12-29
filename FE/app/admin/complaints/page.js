@@ -1,0 +1,3 @@
+'use client';
+import {useEffect,useState} from 'react';
+export default function AdminComplaints(){const [rows,setRows]=useState([]),[message,setMessage]=useState('');useEffect(()=>{fetch('/api/v1/admin/complaints',{credentials:'include'}).then(async r=>{const d=await r.json();if(r.ok)setRows(d.data);else setMessage(d.message)}).catch(()=>setMessage('Gagal memuat data'));},[]);return <main><h1>Semua Pengaduan</h1>{message&&<p>{message}</p>}{rows.length===0&&!message?<p>Belum ada pengaduan.</p>:<ul>{rows.map(r=><li key={r.id}>{r.ticket_code} - {r.title} - {r.reporter_name} - {r.status}</li>)}</ul>}</main>}

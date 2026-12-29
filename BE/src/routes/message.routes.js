@@ -1,0 +1,11 @@
+import { Router } from 'express';
+import { z } from 'zod';
+import { pool } from '../config/db.js';
+import { requireAuth } from '../middlewares/auth.js';
+import { success, error } from '../utils/response.js';
+const router=Router(); router.use(requireAuth);
+async function owns(id,user){const [r]=await pool.query('SELECT id,user_id FROM complaints WHERE id=?',[id]);return r[0]&&(user.role==='admin'||Number(r[0].user_id)===Number(user.id));}
+router.get('/complaints/:id/messages',async(req,res)=>{if(!await owns(req.params.id,req.user))return error(res,'Akses ditolak',403);const [rows]=await pool.query('SELECT m.id,m.complaint_id,m.sender_id,m.message,m.is_read,m.created_at,u.name sender_name,u.role sender_role FROM messages m JOIN users u ON u.id=m.sender_id WHERE m.complaint_id=? ORDER BY m.created_at',[req.params.id]);if(req.user.role==='user')await pool.query('UPDATE messages SET is_read=1 WHERE complaint_id=? AND sender_id<>?', [req.params.id,req.user.id]);return success(res,rows)});
+router.post('/complaints/:id/messages',async(req,res)=>{if(!await owns(req.params.id,req.user))return error(res,'Akses ditolak',403);const parsed=z.object({message:z.string().trim().min(1).max(2000)}).safeParse(req.body);if(!parsed.success)return error(res,'Pesan tidak valid',422);const [r]=await pool.query('INSERT INTO messages (complaint_id,sender_id,message) VALUES (?,?,?)',[req.params.id,req.user.id,parsed.data.message]);const [c]=await pool.query('SELECT ticket_code,user_id FROM complaints WHERE id=?',[req.params.id]);const recipient=req.user.role==='admin'?c[0].user_id:null;if(recipient)await pool.query('INSERT INTO notifications (user_id,complaint_id,title,message) VALUES (?,?,?,?)',[recipient,req.params.id,'Pesan baru',`Ada pesan baru pada pengaduan ${c[0].ticket_code}`]);return success(res,{id:r.insertId},201)});
+router.patch('/messages/:id/read',async(req,res)=>{const [r]=await pool.query('UPDATE messages m JOIN complaints c ON c.id=m.complaint_id SET m.is_read=1 WHERE m.id=? AND (c.user_id=? OR ?=(SELECT role FROM users WHERE id=?))',[req.params.id,req.user.id,req.user.role,req.user.id]);return r.affectedRows?success(res,{message:'Pesan dibaca'}):error(res,'Pesan tidak ditemukan',404)});
+export default router;

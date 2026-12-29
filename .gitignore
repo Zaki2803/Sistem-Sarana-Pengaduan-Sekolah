@@ -1,0 +1,13 @@
+# dependencies
+**/node_modules/
+# build output
+FE/.next/
+# environment files
+.env
+.env.*
+!.env.example
+# uploads generated files
+BE/uploads/*
+!BE/uploads/.gitkeep
+# logs
+*.log

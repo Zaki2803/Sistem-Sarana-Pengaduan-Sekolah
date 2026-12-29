@@ -1,0 +1,10 @@
+import { Router } from 'express';
+import { pool } from '../config/db.js';
+import { requireAuth } from '../middlewares/auth.js';
+import { success, error } from '../utils/response.js';
+const router = Router(); router.use(requireAuth);
+router.get('/', async (req,res)=>{const page=Math.max(Number(req.query.page)||1,1),limit=Math.min(Math.max(Number(req.query.limit)||10,1),50),offset=(page-1)*limit;const where=['user_id=?'],params=[req.user.id];if(req.query.unread==='1'){where.push('is_read=0')}const [count]=await pool.query(`SELECT COUNT(*) total FROM notifications WHERE ${where.join(' AND ')}`,params);const [rows]=await pool.query(`SELECT id,complaint_id,title,message,is_read,created_at FROM notifications WHERE ${where.join(' AND ')} ORDER BY created_at DESC LIMIT ? OFFSET ?`,[...params,limit,offset]);return success(res,rows,200,{page,limit,total:count[0].total,totalPages:Math.ceil(count[0].total/limit)})});
+router.get('/unread-count',async(req,res)=>{const [rows]=await pool.query('SELECT COUNT(*) count FROM notifications WHERE user_id=? AND is_read=0',[req.user.id]);return success(res,{count:Number(rows[0].count)})});
+router.patch('/:id/read',async(req,res)=>{const [result]=await pool.query('UPDATE notifications SET is_read=1 WHERE id=? AND user_id=?',[req.params.id,req.user.id]);return result.affectedRows?success(res,{message:'Notifikasi ditandai dibaca'}):error(res,'Notifikasi tidak ditemukan',404)});
+router.patch('/read-all',async(req,res)=>{await pool.query('UPDATE notifications SET is_read=1 WHERE user_id=?',[req.user.id]);return success(res,{message:'Semua notifikasi ditandai dibaca'})});
+export default router;
